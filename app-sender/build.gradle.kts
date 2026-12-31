@@ -7,10 +7,10 @@ android {
     namespace = "com.maskcast.sender"
     defaultConfig {
         applicationId = "com.maskcast.sender"
-        minSdk = 29
+        minSdk = 23
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.5"
+        versionCode = 4
+        versionName = "0.6"
     }
     compileSdk = 35
     buildFeatures { compose = true }
@@ -19,3 +19,5 @@ android {
 }
 dependencies { implementation(project(":core")) }
 dependencies { implementation("com.journeyapps:zxing-android-embedded:4.3.0") }
+// zxing 3.3.3 mantém o suporte a Android 6 (API 23)
+configurations.all { resolutionStrategy.force("com.google.zxing:core:3.3.3") }

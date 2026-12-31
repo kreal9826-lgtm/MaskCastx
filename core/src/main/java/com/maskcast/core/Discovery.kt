@@ -23,13 +23,13 @@ class Discovery(context: Context) {
     }
 
     @Suppress("DEPRECATION")
-    fun find(type: String, onFound: (name: String, host: String, port: Int) -> Unit) {
+    fun find(type: String, onLost: (String) -> Unit = {}, onFound: (name: String, host: String, port: Int) -> Unit) {
         search = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(t: String) {}
             override fun onDiscoveryStopped(t: String) {}
             override fun onStartDiscoveryFailed(t: String, code: Int) {}
             override fun onStopDiscoveryFailed(t: String, code: Int) {}
-            override fun onServiceLost(i: NsdServiceInfo) {}
+            override fun onServiceLost(i: NsdServiceInfo) = onLost(i.serviceName)
             override fun onServiceFound(i: NsdServiceInfo) {
                 nsd.resolveService(i, object : NsdManager.ResolveListener {
                     override fun onResolveFailed(s: NsdServiceInfo, code: Int) {}

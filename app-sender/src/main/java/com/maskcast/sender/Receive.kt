@@ -1,4 +1,4 @@
-package com.maskcast.receiver
+package com.maskcast.sender
 
 import android.os.Build
 import android.os.Bundle
@@ -27,13 +27,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import java.security.SecureRandom
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent { Home() }
-    }
-}
-
 private fun qr(text: String): Bitmap {
     val bits = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 512, 512)
     val pixels = IntArray(512 * 512) { if (bits.get(it % 512, it / 512)) Color.BLACK else Color.WHITE }
@@ -41,7 +34,7 @@ private fun qr(text: String): Bitmap {
 }
 
 @Composable
-private fun Home() {
+fun ReceiveScreen() {
     var diagnostic by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val store = remember { context.getSharedPreferences("maskcast", 0) }
@@ -54,6 +47,14 @@ private fun Home() {
     var token by remember { mutableStateOf(store.getString("token", null)) }
     var link by remember { mutableStateOf("Ainda não conectada ao servidor.") }
 
+    var request by remember { mutableStateOf<Pair<String, (Boolean) -> Unit>?>(null) }
+    request?.let { (who, answer) ->
+        AlertDialog(onDismissRequest = { answer(false) },
+            title = { Text("Aceitar conexão?") }, text = { Text(who) },
+            confirmButton = { Button({ answer(true) }) { Text("Aceitar") } },
+            dismissButton = { TextButton({ answer(false) }) { Text("Recusar") } })
+    }
+
     // Mantém a TV online e responde ao celular pareado, reconectando se cair.
     LaunchedEffect(server, token) {
         val saved = token ?: return@LaunchedEffect
@@ -65,6 +66,7 @@ private fun Home() {
             try {
                 val current = Signal(server, saved).also { signal = it }
                 current.awaitReady()
+                current.available(true)
                 wait = 1000L
                 link = "Online, aguardando o celular."
                 val sessions = mutableMapOf<String, String>()
@@ -72,7 +74,20 @@ private fun Home() {
                     val message = current.receive()
                     val id = message.optString("sessionId")
                     when (message.optString("type")) {
-                        "session" -> sessions[id] = message.optString("senderId")
+                        "session" -> {
+                            val sender = message.optString("senderId")
+                            sessions[id] = sender
+                            val secret = store.getString("secret_$sender", null) ?: continue
+                            val names = org.json.JSONArray(Api(server).call("/devices", token = saved))
+                            val name = (0 until names.length()).map { names.getJSONObject(it) }
+                                .firstOrNull { it.getString("id") == sender }?.getString("name") ?: sender
+                            request = name to { ok: Boolean ->
+                                request = null
+                                if (ok) current.send("accept", id, "", secret)
+                                else scope.launch { runCatching { Api(server).call("/sessions/$id", token = saved, method = "DELETE") } }
+                                Unit
+                            }
+                        }
                         "offer" -> {
                             val secret = store.getString("secret_${sessions[id]}", null)
                             if (secret != null && message.signedBy(secret)) {
@@ -82,7 +97,7 @@ private fun Home() {
                                 link = "Conexão recusada: pareie o celular de novo."
                             }
                         }
-                        "bye" -> sessions.remove(id)
+                        "bye" -> { sessions.remove(id); request = null }
                     }
                 }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
@@ -99,7 +114,7 @@ private fun Home() {
     }
 
     DisposableEffect(Unit) {
-        val publisher = Discovery(context).apply { advertise(TV_TYPE, "MaskCast TV", 9001) }
+        val publisher = Discovery(context).apply { advertise(TV_TYPE, Build.MODEL, 9001) }
         val finder = Discovery(context).apply {
             find(SERVER_TYPE) { _, host, port -> scope.launch { if (!store.getBoolean("manual", false)) server = "http://$host:$port" } }
         }
@@ -112,7 +127,7 @@ private fun Home() {
             code = null
             try {
                 val api = Api(server)
-                val auth = api.token(store, Build.MODEL, "receiver")
+                val auth = api.token(store, Build.MODEL, "device")
                 token = auth
                 val invite = JSONObject(api.call("/pairings/invites", JSONObject(), auth)).getString("code")
                 val secret = ByteArray(32).also { SecureRandom().nextBytes(it) }

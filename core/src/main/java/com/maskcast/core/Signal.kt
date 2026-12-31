@@ -46,6 +46,11 @@ class Signal(server: String, token: String) {
             .put("mac", SignalMac.sign(secret, type, sessionId, payload)).toString())
     }
 
+    /** Liga ou desliga o modo RECEBER no servidor. */
+    fun available(value: Boolean) {
+        socket.send(JSONObject().put("type", "available").put("payload", value.toString()).toString())
+    }
+
     fun close() {
         socket.cancel()
     }

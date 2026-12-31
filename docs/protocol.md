@@ -23,3 +23,8 @@ O servidor repassa payload e mac sem interpretar. Os apps calculam `mac` como HM
 de `type\nsessionId\npayload`, com o segredo do QR code, e recusam mensagens com mac inválido.
 
 Na Fase 4, `offer` e `answer` carregam um desafio aleatório para testar a conexão. Na Fase 6 passam a carregar o SDP.
+
+## Papéis e aceite
+Um único app: o papel é escolhido a cada uso (`role` em /devices é opcional).
+Quem está em RECEBER envia `{"type":"available","payload":"true"}`; só então POST /sessions é aceito (senão 409).
+O destinatário envia `accept` (assinado) antes de qualquer `offer`, `answer` ou `candidate`; para recusar, encerra a sessão.
